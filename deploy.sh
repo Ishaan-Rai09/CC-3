@@ -6,6 +6,7 @@ REGION="${1:-us-east-1}"
 ACCOUNT_ID="${ACCOUNT_ID:-}"
 PROJECT_PREFIX="${PROJECT_PREFIX:-smart-expense}"
 ROLE_NAME="${ROLE_NAME:-LabRole}"
+export AWS_PAGER=""
 
 step() {
   printf '\n==> %s\n' "$1"
@@ -44,6 +45,36 @@ wait_athena_query() {
     esac
 
     sleep 2
+  done
+}
+
+wait_lambda_active() {
+  local fn_name="$1"
+  local state=""
+  local status=""
+
+  while true; do
+    state="$(aws lambda get-function \
+      --function-name "$fn_name" \
+      --query 'Configuration.State' \
+      --output text \
+      --region "$REGION")"
+    status="$(aws lambda get-function \
+      --function-name "$fn_name" \
+      --query 'Configuration.LastUpdateStatus' \
+      --output text \
+      --region "$REGION")"
+
+    if [[ "$state" == "Active" && "$status" == "Successful" ]]; then
+      return 0
+    fi
+
+    if [[ "$state" == "Failed" || "$status" == "Failed" ]]; then
+      echo "Lambda is not healthy. State=$state LastUpdateStatus=$status" >&2
+      exit 1
+    fi
+
+    sleep 3
   done
 }
 
@@ -219,6 +250,9 @@ else
     --environment "Variables={GLUE_JOB_NAME=$GLUE_JOB_NAME,PROCESSED_BUCKET=$PROCESSED_BUCKET,PROCESSED_PREFIX=$PROCESSED_PREFIX}" \
     --region "$REGION"
 fi
+
+step "Waiting for Lambda to become fully ready"
+wait_lambda_active "$LAMBDA_NAME"
 
 step "Allowing S3 to invoke Lambda"
 aws lambda remove-permission \
