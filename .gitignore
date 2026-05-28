@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.streamlit/secrets.toml
+athena-results/
+*.zip
+*.log
+glue-create-job.json
+glue-update-job.json
+s3-notification.json
+athena-create-table.sql
